@@ -1,9 +1,12 @@
 package dev.robin.flip_2_dnd.presentation.onboarding
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,8 +22,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -62,6 +68,16 @@ fun isBatteryOptimizationDisabled(context: Context): Boolean {
     return powerManager.isIgnoringBatteryOptimizations(context.packageName)
 }
 
+fun isNotificationPermissionGranted(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(
@@ -75,13 +91,15 @@ fun OnboardingScreen(
     var dndGranted by remember { mutableStateOf(isNotificationPolicyAccessGranted(context)) }
     var batteryGranted by remember { mutableStateOf(isBatteryOptimizationDisabled(context)) }
     var accessibilityGranted by remember { mutableStateOf(TurnScreenOffService.isAccessibilityPermissionGranted(context)) }
+    var notificationGranted by remember { mutableStateOf(isNotificationPermissionGranted(context)) }
 
     // Poll for updates (e.g. when user comes back from settings)
     LaunchedEffect(Unit) {
-        while(true) {
+        while (true) {
             dndGranted = isNotificationPolicyAccessGranted(context)
             batteryGranted = isBatteryOptimizationDisabled(context)
             accessibilityGranted = TurnScreenOffService.isAccessibilityPermissionGranted(context)
+            notificationGranted = isNotificationPermissionGranted(context)
             delay(500)
         }
     }
@@ -144,7 +162,8 @@ fun OnboardingScreen(
                         accessibilityPermissionLauncher = accessibilityPermissionLauncher,
                         dndGranted = dndGranted,
                         batteryGranted = batteryGranted,
-                        accessibilityGranted = accessibilityGranted
+                        accessibilityGranted = accessibilityGranted,
+                        notificationGranted = notificationGranted
                     )
                     3 -> OnboardingContentPage(
                         title = stringResource(id = R.string.onboarding_all_set_title),
@@ -321,15 +340,18 @@ fun UnifiedPermissionsPage(
     dndGranted: Boolean,
     batteryGranted: Boolean,
     accessibilityGranted: Boolean,
+    notificationGranted: Boolean,
 ) {
     val context = LocalContext.current
-    
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(top = 8.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Top)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -400,16 +422,18 @@ fun UnifiedPermissionsPage(
                 )
             }
 
-            PermissionItem(
-                title = stringResource(id = R.string.permission_notifications_title),
-                description = stringResource(id = R.string.permission_notifications_desc),
-                icon = Icons.Default.Notifications,
-                isGranted = false,
-                isRequired = false,
-                onClick = {
-                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                }
-            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                PermissionItem(
+                    title = stringResource(id = R.string.permission_notifications_title),
+                    description = stringResource(id = R.string.permission_notifications_desc),
+                    icon = Icons.Default.Notifications,
+                    isGranted = notificationGranted,
+                    isRequired = false,
+                    onClick = {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                )
+            }
         }
     }
 }
@@ -424,23 +448,23 @@ fun PermissionItem(
     onClick: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isGranted) 
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) 
-            else 
+            containerColor = if (isGranted)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else
                 MaterialTheme.colorScheme.surfaceContainerHigh
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(enabled = !isGranted, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -460,15 +484,15 @@ fun PermissionItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
                     )
                     if (isRequired && !isGranted) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "*",
                             color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleMedium
                         )
                     }
                 }

@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,7 +17,7 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.with
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -53,48 +52,40 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.navigation.NavController
 import dev.robin.flip_2_dnd.R
 import dev.robin.flip_2_dnd.core.ActivationMode
 import dev.robin.flip_2_dnd.core.DndMode
@@ -109,7 +100,6 @@ import dev.robin.flip_2_dnd.presentation.changelog.changelogEntries
 import dev.robin.flip_2_dnd.services.TurnScreenOffService
 import dev.robin.flip_2_dnd.services.TurnScreenOffService.Companion.isAccessibilityPermissionGranted
 import dev.robin.flip_2_dnd.utils.getFileNameFromUri
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
@@ -120,7 +110,6 @@ fun SettingsContent(
     val context = LocalContext.current
     val adbCommand = "adb shell pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
     val rootCommand = "su -c /system/bin/pm grant ${context.packageName} android.permission.WRITE_SECURE_SETTINGS"
-    val clipboard = LocalClipboard.current
     val packageInfo =
         remember {
             try {
@@ -155,7 +144,6 @@ fun SettingsContent(
             versionName.contains("beta", ignoreCase = true)
     // Changelog is now powered by Kotlin data (ChangelogModel.kt). No raw MD rendering here.
     // Kept for compatibility: references to changelog from MD have been removed.
-    val scope = rememberCoroutineScope()
     // Import Kotlin-based changelog data source
     // (ChangelogAccordion and changelogEntries are defined in the changelog package)
     // (Imports will be resolved by the compiler; added below in patch)
@@ -163,7 +151,10 @@ fun SettingsContent(
     val vibrationEnabled by viewModel.vibrationEnabled.collectAsState()
     val screenOffOnly by viewModel.screenOffOnly.collectAsState()
     val turnScreenOff by viewModel.turnScreenOff.collectAsState()
-    val priorityDndEnabled by viewModel.priorityDndEnabled.collectAsState()
+    val activationDelay by viewModel.activationDelay.collectAsState()
+    val flipSensitivity by viewModel.flipSensitivity.collectAsState()
+    val dndOnVibration by viewModel.dndOnVibration.collectAsState()
+    val dndOffVibration by viewModel.dndOffVibration.collectAsState()
     val dndOnSound by viewModel.dndOnSound.collectAsState()
     val dndOffSound by viewModel.dndOffSound.collectAsState()
     val useCustomVolume by viewModel.useCustomVolume.collectAsState()
@@ -212,7 +203,6 @@ fun SettingsContent(
     var showAdbDialog by remember { mutableStateOf(false) }
     var showUpgradeDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
-    var showUpdateCheckDialog by remember { mutableStateOf(false) }
     var showChangelogSheet by remember { mutableStateOf(false) }
     var showCreditsDialog by remember { mutableStateOf(false) }
     val changelogSheetState = rememberModalBottomSheetState()
@@ -284,7 +274,7 @@ fun SettingsContent(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Checking for updates...",
+                            text = stringResource(R.string.update_checking),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -292,14 +282,14 @@ fun SettingsContent(
 
                     is UpdateState.Available -> {
                         Text(
-                            text = "New Version Available",
+                            text = stringResource(R.string.update_available_title),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Version: ${state.update.versionName}\n\nA new version of Flip 2 DND Pro is available.",
+                            text = stringResource(R.string.update_available_message, state.update.versionName),
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center,
                         )
@@ -312,20 +302,20 @@ fun SettingsContent(
                             modifier = Modifier.fillMaxWidth().height(56.dp),
                             shape = RoundedCornerShape(16.dp),
                         ) {
-                            Text("Download & Install")
+                            Text(stringResource(R.string.download_and_install))
                         }
                     }
 
                     is UpdateState.None -> {
                         Text(
-                            text = "No Updates Available",
+                            text = stringResource(R.string.no_updates_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "You are using the latest version.",
+                            text = stringResource(R.string.no_updates_message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -340,7 +330,7 @@ fun SettingsContent(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "Error Checking for Updates",
+                            text = stringResource(R.string.update_error_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error,
@@ -503,7 +493,7 @@ fun SettingsContent(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "For Root Users:",
+                    text = stringResource(R.string.for_root_users),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -517,7 +507,7 @@ fun SettingsContent(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Root Command",
+                            text = stringResource(R.string.root_command),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -545,7 +535,7 @@ fun SettingsContent(
                 ) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Copy Root Command", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.copy_root_command), style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(
@@ -564,7 +554,7 @@ fun SettingsContent(
                 ) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Copy ADB Command", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.copy_adb_command), style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 TextButton(
@@ -572,67 +562,6 @@ fun SettingsContent(
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                 ) {
                     Text(stringResource(R.string.close), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    }
-
-    if (showUpdateCheckDialog) {
-        ModalBottomSheet(
-            onDismissRequest = { showUpdateCheckDialog = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
-                        .padding(bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.update_check_dialog_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-                Text(
-                    text = stringResource(R.string.update_check_dialog_message),
-                    style = MaterialTheme.typography.bodyLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = 24.dp),
-                )
-                Button(
-                    onClick = {
-                        showUpdateCheckDialog = false
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.patreon.com/posts/flip-2-dnd-150924870"))
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Text(stringResource(R.string.patreon), style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        showUpdateCheckDialog = false
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://robinsrk.netlify.app/buyflip2dnd"))
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Text(stringResource(R.string.gumroad), style = MaterialTheme.typography.titleMedium)
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                TextButton(
-                    onClick = { showUpdateCheckDialog = false },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                ) {
-                    Text(stringResource(R.string.cancel), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -664,7 +593,7 @@ fun SettingsContent(
                 )
 
                 Text(
-                    text = "Special Thanks",
+                    text = stringResource(R.string.special_thanks),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -672,7 +601,7 @@ fun SettingsContent(
                 )
 
                 Text(
-                    text = "This project is made possible by the incredible support of our community. A huge thank you to everyone who believes in this app!",
+                    text = stringResource(R.string.special_thanks_message),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -681,7 +610,7 @@ fun SettingsContent(
 
                 if (true) { // Always show since we have names
                     Text(
-                        text = "Patreon Supporters",
+                        text = stringResource(R.string.patreon_supporters),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary,
@@ -707,7 +636,7 @@ fun SettingsContent(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "Author",
+                    text = stringResource(R.string.author),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.secondary,
@@ -747,7 +676,7 @@ fun SettingsContent(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = "Contributors",
+                    text = stringResource(R.string.contributors),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.secondary,
@@ -792,7 +721,7 @@ fun SettingsContent(
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Text(
-                        text = "Close",
+                        text = stringResource(R.string.close),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(vertical = 4.dp),
@@ -810,13 +739,7 @@ fun SettingsContent(
     ) {
         item {
             Column {
-                Text(
-                    text = stringResource(id = R.string.flip_behavior),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 8.dp),
-                )
+                SettingsSectionHeader(text = stringResource(id = R.string.flip_behavior))
 
                 SettingsSliderItem(
                     title = stringResource(id = R.string.activation_mode),
@@ -863,7 +786,7 @@ fun SettingsContent(
                 AnimatedContent(
                     targetState = activationMode,
                     transitionSpec = {
-                        fadeIn(animationSpec = tween(500)) with fadeOut(animationSpec = tween(500))
+                        fadeIn(animationSpec = tween(500)) togetherWith fadeOut(animationSpec = tween(500))
                     },
                     label = "mode_transition",
                 ) { mode ->
@@ -980,61 +903,55 @@ fun SettingsContent(
                     )
                 }
 
+                val sensitivityLabel =
+                    when {
+                        flipSensitivity <= 0.34f -> R.string.sensitivity_low
+                        flipSensitivity <= 0.67f -> R.string.sensitivity_medium
+                        else -> R.string.sensitivity_high
+                    }
                 SettingsSliderItem(
                     title = stringResource(id = R.string.activation_delay),
                     description = stringResource(id = R.string.activation_delay_description),
+                    valueText = stringResource(id = R.string.seconds, activationDelay),
                     isPro = true,
                     sliderContent = {
-                        val activationDelay by viewModel.activationDelay.collectAsState()
                         var sliderPosition by remember { mutableStateOf(activationDelay.toFloat()) }
                         LaunchedEffect(activationDelay) {
                             sliderPosition = activationDelay.toFloat()
                         }
-                        val isPro = ServiceLocator.getFeatureManager(context).isPro()
                         val delayCustomizationEnabled =
                             ServiceLocator.getFeatureManager(context).delayCustomizationEnabled()
-                        Column {
-                            Slider(
-                                value = sliderPosition,
-                                onValueChange = { newValue ->
-                                    val snappedValue =
-                                        kotlin.math
-                                            .round(newValue)
-                                            .toInt()
-                                            .coerceIn(0, 10)
-                                    if (delayCustomizationEnabled) {
-                                        sliderPosition = snappedValue.toFloat()
-                                    } else {
-                                        showUpgradeDialog = true
-                                    }
-                                },
-                                onValueChangeFinished = {
-                                    if (delayCustomizationEnabled) {
-                                        viewModel.setActivationDelay(sliderPosition.toInt())
-                                    }
-                                },
-                                valueRange = 0f..10f,
-                                steps = 9,
-                                modifier = Modifier.width(200.dp),
-                            )
-                            Text(
-                                text = stringResource(id = R.string.seconds, sliderPosition.toInt()),
-                                style = MaterialTheme.typography.bodySmall,
-                                color =
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                        alpha = if (delayCustomizationEnabled) 1f else 0.5f,
-                                    ),
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
+                        Slider(
+                            value = sliderPosition,
+                            onValueChange = { newValue ->
+                                val snappedValue =
+                                    kotlin.math
+                                        .round(newValue)
+                                        .toInt()
+                                        .coerceIn(0, 10)
+                                if (delayCustomizationEnabled) {
+                                    sliderPosition = snappedValue.toFloat()
+                                } else {
+                                    showUpgradeDialog = true
+                                }
+                            },
+                            onValueChangeFinished = {
+                                if (delayCustomizationEnabled) {
+                                    viewModel.setActivationDelay(sliderPosition.toInt())
+                                }
+                            },
+                            valueRange = 0f..10f,
+                            steps = 9,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     },
                 )
 
                 SettingsSliderItem(
                     title = stringResource(id = R.string.flip_sensitivity),
                     description = stringResource(id = R.string.flip_sensitivity_description),
+                    valueText = stringResource(sensitivityLabel),
                     sliderContent = {
-                        val flipSensitivity by viewModel.flipSensitivity.collectAsState()
                         var sliderPosition by remember { mutableStateOf(flipSensitivity) }
 
                         LaunchedEffect(flipSensitivity) {
@@ -1052,7 +969,7 @@ fun SettingsContent(
                             onValueChangeFinished = {
                                 viewModel.setFlipSensitivity(sliderPosition)
                             },
-                            modifier = Modifier.width(200.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             steps = 6,
                         )
                     },
@@ -1085,7 +1002,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1094,13 +1011,7 @@ fun SettingsContent(
 
         item {
             Column {
-                Text(
-                    text = stringResource(id = R.string.feedback),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 8.dp),
-                )
+                SettingsSectionHeader(text = stringResource(id = R.string.feedback))
 
                 SettingsSwitchItem(
                     title = stringResource(id = R.string.notifications_enabled),
@@ -1280,6 +1191,11 @@ fun SettingsContent(
                         AnimatedVisibility(visible = useCustomVolume) {
                             SettingsSliderItem(
                                 title = stringResource(id = R.string.custom_volume),
+                                valueText =
+                                    stringResource(
+                                        R.string.percent_format,
+                                        kotlin.math.round(customVolume * 100).toInt(),
+                                    ),
                                 sliderContent = {
                                     var sliderPosition by remember { mutableStateOf(customVolume) }
                                     LaunchedEffect(customVolume) {
@@ -1297,7 +1213,7 @@ fun SettingsContent(
                                             viewModel.setCustomVolume(sliderPosition)
                                             viewModel.playSelectedSound(viewModel.dndOnSound.value)
                                         },
-                                        modifier = Modifier.width(200.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         steps = 9,
                                     )
                                 },
@@ -1331,7 +1247,7 @@ fun SettingsContent(
                                 ) {
                                     1f
                                 } else {
-                                    0.5f
+                                    0.6f
                                 },
                         )
                     }
@@ -1374,7 +1290,7 @@ fun SettingsContent(
                                         SettingsClickableItem(
                                             title = stringResource(pattern.stringResId),
                                             trailingIcon = {
-                                                if (pattern == viewModel.dndOnVibration.collectAsState().value) {
+                                                if (pattern == dndOnVibration) {
                                                     Icon(
                                                         painter = painterResource(id = R.drawable.ic_radio_button_checked),
                                                         contentDescription = stringResource(R.string.selected),
@@ -1424,7 +1340,7 @@ fun SettingsContent(
                                         SettingsClickableItem(
                                             title = stringResource(pattern.stringResId),
                                             trailingIcon = {
-                                                if (pattern == viewModel.dndOffVibration.collectAsState().value) {
+                                                if (pattern == dndOffVibration) {
                                                     Icon(
                                                         painter = painterResource(id = R.drawable.ic_radio_button_checked),
                                                         contentDescription = stringResource(R.string.selected),
@@ -1458,8 +1374,15 @@ fun SettingsContent(
                         )
 
                         AnimatedVisibility(visible = useCustomVibration) {
+                            val vibrationStrengthLabel =
+                                when {
+                                    customVibrationStrength <= 0.2f -> R.string.vibration_strength_low
+                                    customVibrationStrength <= 0.7f -> R.string.vibration_strength_medium
+                                    else -> R.string.vibration_strength_high
+                                }
                             SettingsSliderItem(
                                 title = stringResource(id = R.string.custom_vibration_strength),
+                                valueText = stringResource(vibrationStrengthLabel),
                                 sliderContent = {
                                     var sliderPosition by remember { mutableStateOf(customVibrationStrength) }
                                     LaunchedEffect(customVibrationStrength) {
@@ -1477,7 +1400,7 @@ fun SettingsContent(
                                             viewModel.setCustomVibrationStrength(sliderPosition)
                                             viewModel.playSelectedVibration(VibrationPattern.SINGLE_PULSE)
                                         },
-                                        modifier = Modifier.width(200.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         steps = 2,
                                     )
                                 },
@@ -1511,7 +1434,7 @@ fun SettingsContent(
                                 ) {
                                     1f
                                 } else {
-                                    0.5f
+                                    0.6f
                                 },
                         )
                     }
@@ -1642,6 +1565,7 @@ fun SettingsContent(
                             SettingsSliderItem(
                                 title = stringResource(id = R.string.flashlight_intensity),
                                 description = stringResource(id = R.string.flashlight_intensity_description),
+                                valueText = stringResource(R.string.level_of_ten_format, flashlightIntensity),
                                 sliderContent = {
                                     var sliderPosition by remember { mutableStateOf(flashlightIntensity.toFloat()) }
                                     LaunchedEffect(flashlightIntensity) {
@@ -1656,7 +1580,7 @@ fun SettingsContent(
                                         },
                                         valueRange = 1f..10f,
                                         steps = 8,
-                                        modifier = Modifier.width(200.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
                                 },
                             )
@@ -1689,7 +1613,7 @@ fun SettingsContent(
                                 ) {
                                     1f
                                 } else {
-                                    0.5f
+                                    0.6f
                                 },
                         )
                     }
@@ -1699,13 +1623,7 @@ fun SettingsContent(
 
         item {
             Column {
-                Text(
-                    text = stringResource(id = R.string.advanced_filters),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 8.dp),
-                )
+                SettingsSectionHeader(text = stringResource(id = R.string.advanced_filters))
 
                 val flashlightDetectionEnabled by viewModel.flashlightDetectionEnabled.collectAsState()
                 SettingsSwitchItem(
@@ -1729,7 +1647,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1756,7 +1674,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1783,7 +1701,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1809,7 +1727,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1818,13 +1736,7 @@ fun SettingsContent(
 
         item {
             Column {
-                Text(
-                    text = stringResource(id = R.string.app_settings),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 8.dp),
-                )
+                SettingsSectionHeader(text = stringResource(id = R.string.app_settings))
 
                 val autoStartEnabled by viewModel.autoStartEnabled.collectAsState()
                 SettingsSwitchItem(
@@ -1848,7 +1760,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1880,7 +1792,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -1933,13 +1845,7 @@ fun SettingsContent(
 
         item {
             Column {
-                Text(
-                    text = stringResource(id = R.string.extras),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp, start = 8.dp),
-                )
+                SettingsSectionHeader(text = stringResource(id = R.string.extras))
 
                 SettingsClickableItem(
                     title = stringResource(id = R.string.join_telegram),
@@ -1975,7 +1881,7 @@ fun SettingsContent(
                         ) {
                             1f
                         } else {
-                            0.5f
+                            0.6f
                         },
                     isPro = true,
                 )
@@ -2017,25 +1923,14 @@ fun SettingsContent(
                         )
                     },
                     onClick = {
-                        if (ServiceLocator
-                                .getFeatureManager(context)
-                                .autoStartEnabled()
-                        ) {
+                        if (ServiceLocator.getFeatureManager(context).isPro()) {
                             isManualCheck = true
                             viewModel.checkForUpdate(true)
                         } else {
                             showUpgradeDialog = true
                         }
                     },
-                    alpha =
-                        if (ServiceLocator
-                                .getFeatureManager(context)
-                                .autoStartEnabled()
-                        ) {
-                            1f
-                        } else {
-                            0.5f
-                        },
+                    alpha = if (ServiceLocator.getFeatureManager(context).isPro()) 1f else 0.6f,
                     isPro = true,
                 )
             }
@@ -2044,8 +1939,8 @@ fun SettingsContent(
         // Credits
         item {
             SettingsClickableItem(
-                title = "Credits",
-                description = "A special thanks to our amazing supporters",
+                title = stringResource(R.string.credits_title),
+                description = stringResource(R.string.credits_description),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Default.Favorite,
@@ -2089,7 +1984,7 @@ fun ScheduleSection(
                 Text(
                     text = title,
                     color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isPro && !featureManager.isPro()) {
@@ -2174,17 +2069,18 @@ private fun DayPicker(
     ) {
         val daysOfWeek =
             listOf(
-                R.string.day_sunday_short,
-                R.string.day_monday_short,
-                R.string.day_tuesday_short,
-                R.string.day_wednesday_short,
-                R.string.day_thursday_short,
-                R.string.day_friday_short,
-                R.string.day_saturday_short,
+                R.string.day_sunday_short to R.string.day_sunday,
+                R.string.day_monday_short to R.string.day_monday,
+                R.string.day_tuesday_short to R.string.day_tuesday,
+                R.string.day_wednesday_short to R.string.day_wednesday,
+                R.string.day_thursday_short to R.string.day_thursday,
+                R.string.day_friday_short to R.string.day_friday,
+                R.string.day_saturday_short to R.string.day_saturday,
             )
-        daysOfWeek.forEachIndexed { index, dayResId ->
+        daysOfWeek.forEachIndexed { index, (dayResId, fullDayResId) ->
             val dayValue = index + 1
             val isSelected = selectedDays.contains(dayValue)
+            val dayName = stringResource(fullDayResId)
             Box(
                 modifier =
                     Modifier
@@ -2196,15 +2092,20 @@ private fun DayPicker(
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant
                             },
-                        ).clickable {
-                            val newDays =
-                                if (isSelected) {
-                                    selectedDays - dayValue
-                                } else {
-                                    selectedDays + dayValue
-                                }
-                            onDaysChange(newDays)
-                        },
+                        ).semantics { contentDescription = dayName }
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Checkbox,
+                            onClick = {
+                                val newDays =
+                                    if (isSelected) {
+                                        selectedDays - dayValue
+                                    } else {
+                                        selectedDays + dayValue
+                                    }
+                                onDaysChange(newDays)
+                            },
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -2222,6 +2123,93 @@ private fun DayPicker(
     }
 }
 
+private val SettingsCardShape = RoundedCornerShape(20.dp)
+
+@Composable
+private fun SettingsCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        shape = SettingsCardShape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 3.dp)
+                .clip(SettingsCardShape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsTitleRow(
+    title: String,
+    isPro: Boolean,
+    isProUser: Boolean,
+    valueText: String? = null,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (isPro && !isProUser) {
+            ProBadge(modifier = Modifier.padding(start = 8.dp))
+        }
+        if (valueText != null) {
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsDescription(description: String) {
+    if (description.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+fun SettingsSectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        modifier = modifier.padding(start = 8.dp, top = 24.dp, bottom = 8.dp),
+    )
+}
+
 @Composable
 fun SettingsSwitchItem(
     title: String,
@@ -2232,63 +2220,28 @@ fun SettingsSwitchItem(
     alpha: Float = 1f,
     isPro: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val featureManager = ServiceLocator.getFeatureManager(context)
-    Card(
-        shape = RoundedCornerShape(28.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    if (checked) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(
-                            alpha = 0.3f,
-                        )
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-            ),
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation = 0.dp,
-            ),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .clickable(enabled = enabled) { onCheckedChange(!checked) }
-                .alpha(alpha),
+    val featureManager = ServiceLocator.getFeatureManager(LocalContext.current)
+    SettingsCard(
+        containerColor =
+            if (checked) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
+        modifier = Modifier.alpha(alpha),
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (isPro && !featureManager.isPro()) {
-                        ProBadge(modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-                if (description.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                SettingsTitleRow(
+                    title = title,
+                    isPro = isPro,
+                    isProUser = featureManager.isPro(),
+                )
+                SettingsDescription(description)
             }
             Switch(
                 checked = checked,
@@ -2303,66 +2256,32 @@ fun SettingsSwitchItem(
 fun SettingsSliderItem(
     title: String,
     description: String? = null,
+    valueText: String? = null,
     isPro: Boolean = false,
     sliderContent: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val featureManager = ServiceLocator.getFeatureManager(context)
+    val featureManager = ServiceLocator.getFeatureManager(LocalContext.current)
     var showUpgradeDialog by remember { mutableStateOf(false) }
+    val isLocked = isPro && !featureManager.isPro()
 
     if (showUpgradeDialog) {
         UpgradeDialog(onDismiss = { showUpgradeDialog = false })
     }
 
-    Card(
-        shape = RoundedCornerShape(28.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation = 0.dp,
-            ),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .then(
-                    if (isPro && !featureManager.isPro()) {
-                        Modifier.clickable { showUpgradeDialog = true }
-                    } else {
-                        Modifier
-                    },
-                ),
+    SettingsCard(
+        onClick = if (isLocked) ({ showUpgradeDialog = true }) else null,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (isPro && !featureManager.isPro()) {
-                    ProBadge(modifier = Modifier.padding(start = 8.dp))
-                }
-            }
-            if (description != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
+        SettingsTitleRow(
+            title = title,
+            isPro = isPro,
+            isProUser = featureManager.isPro(),
+            valueText = valueText,
+        )
+        if (description != null) {
+            SettingsDescription(description)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Box(modifier = Modifier.alpha(if (isLocked) 0.5f else 1f)) {
             sliderContent()
         }
     }
@@ -2379,60 +2298,28 @@ fun SettingsClickableItem(
     alpha: Float = 1f,
     isPro: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val featureManager = ServiceLocator.getFeatureManager(context)
-    Card(
-        shape = RoundedCornerShape(28.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-        elevation =
-            CardDefaults.cardElevation(
-                defaultElevation = 0.dp,
-            ),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .clickable(enabled = enabled, onClick = onClick)
-                .alpha(alpha),
+    val featureManager = ServiceLocator.getFeatureManager(LocalContext.current)
+    SettingsCard(
+        onClick = if (enabled) onClick else null,
+        modifier = Modifier.alpha(alpha),
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (leadingIcon != null) {
                 Box(modifier = Modifier.size(24.dp)) {
                     leadingIcon()
                 }
             }
-            Column(
-                modifier = Modifier.weight(1f),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (isPro && !featureManager.isPro()) {
-                        ProBadge(modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                SettingsTitleRow(
+                    title = title,
+                    isPro = isPro,
+                    isProUser = featureManager.isPro(),
+                )
                 if (description != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    SettingsDescription(description)
                 }
             }
             if (trailingIcon != null) {
@@ -2446,7 +2333,7 @@ fun SettingsClickableItem(
 fun ProBadge(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
@@ -2466,21 +2353,19 @@ fun SettingsSubsectionHeader(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier =
-            modifier
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onExpandedChange(!expanded) },
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+    SettingsCard(
+        modifier = modifier,
+        containerColor =
+            if (expanded) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+        onClick = { onExpandedChange(!expanded) },
     ) {
         Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = title,
@@ -2489,7 +2374,6 @@ fun SettingsSubsectionHeader(
                 color = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-			
             Switch(
                 checked = expanded,
                 onCheckedChange = onExpandedChange,

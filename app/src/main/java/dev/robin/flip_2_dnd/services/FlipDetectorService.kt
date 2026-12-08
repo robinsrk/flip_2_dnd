@@ -503,7 +503,7 @@ class FlipDetectorService : Service() {
             val notification = NotificationCompat.Builder(this@FlipDetectorService, FLIP_CHANNEL_ID)
                 .setContentTitle(getString(R.string.notification_flip_detected_title))
                 .setContentText(notificationText)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_flip)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setSilent(true) // Make notification silent
@@ -527,7 +527,7 @@ class FlipDetectorService : Service() {
             val notification = NotificationCompat.Builder(this@FlipDetectorService, FLIP_CHANNEL_ID)
                 .setContentTitle(getString(R.string.notification_dnd_state_changed_title))
                 .setContentText(if (enabled) getString(R.string.notification_dnd_activated) else getString(R.string.notification_dnd_deactivated))
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_flip)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setSilent(true) // Make notification silent
@@ -563,7 +563,7 @@ class FlipDetectorService : Service() {
         return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_monitoring_text))
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_flip)
             .setContentIntent(pendingIntent)
             .build()
     }

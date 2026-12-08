@@ -10,6 +10,19 @@ data class ChangelogEntry(
 val changelogEntries =
   listOf(
     ChangelogEntry(
+      version = "v12.1.2",
+      emoji = "🎨",
+      changes =
+        listOf(
+          "🎨 Refreshed settings, home, onboarding and history screens",
+          "🖼️ New app icon with Android 13+ themed icon support",
+          "🔔 Cleaner notification icon and branded splash screen",
+          "⚡ Smoother animations and haptic feedback",
+          "🌐 Localized remaining interface strings",
+          "📝 Fixed bundled Plus Jakarta Sans fonts",
+        ),
+    ),
+    ChangelogEntry(
       version = "v12.0.9",
       emoji = "🎨",
       changes =

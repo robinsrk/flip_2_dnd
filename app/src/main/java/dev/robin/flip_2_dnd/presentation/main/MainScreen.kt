@@ -1,22 +1,29 @@
 package dev.robin.flip_2_dnd.presentation.main
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ScreenRotation
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -24,13 +31,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.robin.flip_2_dnd.R
 import dev.robin.flip_2_dnd.presentation.settings.SettingsContent
 import dev.robin.flip_2_dnd.presentation.settings.SettingsViewModel
 import dev.robin.flip_2_dnd.presentation.settings.UpgradeDialog
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +61,14 @@ fun MainScreen(
         rememberBottomSheetScaffoldState(
             bottomSheetState = sheetState,
         )
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isCardPressed by interactionSource.collectIsPressedAsState()
+    val cardScale by animateFloatAsState(
+        targetValue = if (isCardPressed) 0.95f else 1f,
+        label = "toggle_scale",
+    )
 
     var sheetOffsetPx by remember { mutableFloatStateOf(Float.NaN) }
 
@@ -80,7 +95,24 @@ fun MainScreen(
 
     val cardSize = lerp(maxCardSize, minCardSize, animatedProgress)
     val iconFraction = lerp(0.55f, 0.35f, animatedProgress)
-    val topPadding = lerp(dynamicPeekHeight * 0.2f, 32.dp, animatedProgress)
+    val cardColor by animateColorAsState(
+        targetValue =
+            if (state.isServiceRunning) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        label = "toggle_color",
+    )
+    val statusColor by animateColorAsState(
+        targetValue =
+            if (state.isServiceRunning) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        label = "status_color",
+    )
 
     BottomSheetScaffold(
         scaffoldState = scaffoldState,
@@ -89,6 +121,11 @@ fun MainScreen(
         sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         sheetTonalElevation = 8.dp,
         sheetSwipeEnabled = true,
+        sheetDragHandle = {
+            BottomSheetDefaults.DragHandle(
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -109,12 +146,31 @@ fun MainScreen(
                     ) {
                         IconButton(onClick = { showUpgradeDialog = true }) {
                             Icon(
-                                imageVector = Icons.Default.Star,
+                                imageVector = Icons.Rounded.Star,
                                 contentDescription = stringResource(id = R.string.upgrade_to_pro),
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(26.dp),
                             )
                         }
+                    }
+
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                if (sheetState.currentValue == SheetValue.Expanded) {
+                                    sheetState.partialExpand()
+                                } else {
+                                    sheetState.expand()
+                                }
+                            }
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(id = R.string.settings),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp),
+                        )
                     }
 
                     IconButton(onClick = onHistoryClick) {
@@ -153,30 +209,34 @@ fun MainScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 24.dp)
-                    .padding(top = topPadding),
+                    .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Top,
+            verticalArrangement = Arrangement.Center,
         ) {
             Card(
                 modifier =
                     Modifier
                         .size(cardSize)
-                        .aspectRatio(1f),
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                        },
                 shape = CircleShape,
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = if (state.isServiceRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                onClick = onToggleService,
+                colors = CardDefaults.cardColors(containerColor = cardColor),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                interactionSource = interactionSource,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleService()
+                },
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ScreenRotation,
+                        imageVector = Icons.Rounded.ScreenRotation,
                         contentDescription =
                             if (state.isServiceRunning) {
                                 stringResource(
@@ -197,27 +257,31 @@ fun MainScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(lerp(8.dp, 4.dp, animatedProgress)),
             ) {
-                Text(
-                    text =
-                        if (state.isServiceRunning) {
-                            stringResource(
-                                id = R.string.service_running,
-                            ).uppercase()
-                        } else {
-                            stringResource(id = R.string.service_not_running).uppercase()
-                        },
-                    style =
-                        when {
-                            animatedProgress > 0.7f -> MaterialTheme.typography.titleLarge
-                            animatedProgress > 0.4f -> MaterialTheme.typography.headlineSmall
-                            else -> MaterialTheme.typography.headlineMedium
-                        },
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (state.isServiceRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-				
-                if (state.isServiceRunning) {
+                AnimatedContent(
+                    targetState = state.isServiceRunning,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "status_text",
+                ) { isRunning ->
+                    Text(
+                        text =
+                            if (isRunning) {
+                                stringResource(id = R.string.service_running).uppercase()
+                            } else {
+                                stringResource(id = R.string.service_not_running).uppercase()
+                            },
+                        style =
+                            when {
+                                animatedProgress > 0.7f -> MaterialTheme.typography.titleLarge
+                                animatedProgress > 0.4f -> MaterialTheme.typography.headlineSmall
+                                else -> MaterialTheme.typography.headlineMedium
+                            },
+                        fontWeight = FontWeight.ExtraBold,
+                        color = statusColor,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                AnimatedVisibility(visible = state.isServiceRunning) {
                     Text(
                         text = stringResource(id = state.dndMode),
                         style =

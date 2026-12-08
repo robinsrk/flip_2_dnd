@@ -5,8 +5,9 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -26,7 +27,6 @@ fun UpgradeDialog(
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
-  val patreonUrl = "https://robinsrk.netlify.app/buyflip2dnd"
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -136,7 +136,7 @@ fun FeatureItem(text: String) {
     horizontalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     Icon(
-      imageVector = Icons.Default.Star,
+      imageVector = Icons.Default.Check,
       contentDescription = null,
       modifier = Modifier.size(16.dp),
       tint = MaterialTheme.colorScheme.primary

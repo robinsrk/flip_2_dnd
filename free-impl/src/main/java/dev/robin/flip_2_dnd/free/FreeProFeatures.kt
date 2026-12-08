@@ -27,6 +27,10 @@ class FreeProFeatures(context: Context) : ProFeatureManager {
     }
     
     override fun downloadAndInstall(context: Context, update: UpdateResponse) {
-        Toast.makeText(context, "Feature not available in Free version", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            context.getString(dev.robin.flip_2_dnd.core.R.string.feature_not_available_free),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }
